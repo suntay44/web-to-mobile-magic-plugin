@@ -4,6 +4,17 @@ All notable changes to WebToMobile are documented here.
 
 ## Unreleased
 
+- Exclude named Expo Router API endpoints from screen inventories and disclose
+  capped samples, reached traversal limits, and unreadable source files.
+- Add static screen signals and a `needs-review` status for null returns and
+  suppressed type checks; retain `brokenScreenCount` without claiming runtime
+  failures from text patterns. Consumers should accept the additional status.
+- Select QA commands from project scripts, package manager, and configured test
+  runner; preserve failures rather than masking them with fallback commands.
+- Validate resolved Expo configuration, including dynamic config files, and
+  route migration builds through parity review before release QA.
+- Add scanner regression tests for route exclusions, uncertain signals, sample
+  limits, and non-execution of dynamic configuration during static audits.
 - Add the Claude marketplace catalog required for Git repository installation,
   plus separate instructions for plugin ZIP uploads and individual skill uploads.
 - Fix first-time manual installs, honor `CLAUDE_CONFIG_DIR`, and report failed or

@@ -19,7 +19,11 @@ Before editing code, confirm:
 
 Before screen/component code, verify:
 
-- `app.json` has `name`, `slug`, and `version` set.
+- Resolve configuration with the installed Expo CLI's `expo config --type public`
+  using the project's package manager. Check `name`, `slug`, and `version` in
+  the resolved result; `app.config.js`/`app.config.ts` can supply these without
+  `app.json`. Record only needed fields. If resolution fails, report the error;
+  do not invent values or create a competing config file.
 - `npx expo-doctor` and `npx expo install --check` pass. Use
   `npx expo install --fix` for dependency alignment; plan SDK upgrades instead
   of silently changing major versions.
@@ -59,4 +63,6 @@ Stop and update the plan before continuing when:
 - Auth or API behavior requires a product decision.
 - The implementation needs scope beyond the approved checklist.
 
-End by handing off to `mobile-qa-release`.
+For a web-to-mobile migration, hand off to `mobile-parity-check`, then
+`mobile-qa-release`. For completion-only work under `docs/mobile-resume/`,
+end by handing off to `mobile-qa-release` directly.

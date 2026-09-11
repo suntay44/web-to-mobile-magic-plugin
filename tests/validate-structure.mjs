@@ -400,7 +400,8 @@ const skillChecks = {
     "approved stack is Expo React Native",
     "dependency-substitutions.md",
     "Update checklist items",
-    "End by handing off to `mobile-qa-release`"
+    "hand off to `mobile-parity-check`",
+    "end by handing off to `mobile-qa-release` directly"
   ],
   "skills/mobile-qa-release/SKILL.md": [
     "name: mobile-qa-release",

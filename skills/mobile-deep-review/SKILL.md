@@ -22,8 +22,9 @@ node <mobile-app-audit-skill-dir>/scripts/mobile-app-audit.mjs <target-path>
 
 Resolve `<mobile-app-audit-skill-dir>` from the installed sibling
 `../mobile-app-audit` skill directory, not from the user's working directory.
-Use the JSON to identify: framework, partial/broken screens, nav structure,
+Use the JSON to identify: framework, partial/needs-review screens, nav structure,
 auth, state, storage, test coverage, build config, and completion risks.
+Inspect `signals` before alleging a defect; report `scanCoverage` limits.
 
 **2. Targeted file reads**
 

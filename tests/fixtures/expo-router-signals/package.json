@@ -1,0 +1,7 @@
+{
+  "name": "expo-router-signals",
+  "private": true,
+  "dependencies": { "expo": "~51.0.0", "expo-router": "~3.5.0", "react-native": "0.74.0" },
+  "scripts": { "test": "vitest run" },
+  "devDependencies": { "vitest": "^2.0.0" }
+}

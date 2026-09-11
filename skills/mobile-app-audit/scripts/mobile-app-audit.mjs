@@ -4,6 +4,18 @@ import { join, relative, extname, basename } from "node:path";
 
 const root = process.argv[2] || ".";
 const maxFiles = Number(process.env.MOBILEAUDIT_MAX_FILES || 150);
+if (!Number.isSafeInteger(maxFiles) || maxFiles < 1) {
+  console.error("MOBILEAUDIT_MAX_FILES must be a positive integer.");
+  process.exit(1);
+}
+const fileLimitReachedAt = new Set();
+const unreadableFiles = new Set();
+const scanCoverage = {
+  fileLimitPerWalk: maxFiles,
+  screens: { limit: 60, candidatesDetected: 0, reported: 0, truncated: false },
+  tests: { limit: 40, candidatesDetected: 0, reported: 0, truncated: false },
+  markers: { limitPerKind: 10, truncatedKinds: [] },
+};
 
 const mobileSourceExts = new Set([".ts", ".tsx", ".js", ".jsx", ".swift", ".kt"]);
 const ignoreDirs = new Set([".git", "node_modules", ".expo", "dist", "build", ".turbo", "coverage"]);
@@ -52,18 +64,21 @@ function readJson(path) {
   }
 }
 
-function walk(dir, files = []) {
+function walk(dir, files = [], scanRoot = dir) {
   if (!existsSync(dir) || files.length >= maxFiles) return files;
   for (const entry of readdirSync(dir)) {
     if (ignoreDirs.has(entry)) continue;
     const path = join(dir, entry);
     const stat = statSync(path);
     if (stat.isDirectory()) {
-      walk(path, files);
+      walk(path, files, scanRoot);
     } else if (mobileSourceExts.has(extname(entry))) {
       files.push(path);
     }
-    if (files.length >= maxFiles) break;
+    if (files.length >= maxFiles) {
+      fileLimitReachedAt.add(relative(root, scanRoot) || ".");
+      break;
+    }
   }
   return files;
 }
@@ -72,21 +87,28 @@ function countMatches(text, pattern) {
   return [...text.matchAll(pattern)].length;
 }
 
+function readSource(file) {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    unreadableFiles.add(relative(root, file));
+    return null;
+  }
+}
+
 function scanIncompleteMarkers(files) {
   const found = {};
   for (const file of files) {
-    let text = "";
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
+    const text = readSource(file);
+    if (text === null) continue;
     for (const [name, pattern] of incompletePatterns) {
       const count = countMatches(text, pattern);
       if (!count) continue;
       found[name] ||= [];
-      if (found[name].length < 10) {
+      if (found[name].length < scanCoverage.markers.limitPerKind) {
         found[name].push({ file: relative(root, file), count });
+      } else if (!scanCoverage.markers.truncatedKinds.includes(name)) {
+        scanCoverage.markers.truncatedKinds.push(name);
       }
     }
   }
@@ -101,12 +123,13 @@ function isLayoutFile(filename) {
 
 function isExpoRouterScreen(filename) {
   return !isLayoutFile(filename) &&
-    !/^\+api\.(tsx?|jsx?)$/.test(filename) &&
+    !/\+api\.(tsx?|jsx?)$/.test(filename) &&
     !/^_/.test(filename);
 }
 
-function detectScreens(files, isExpoRouter) {
+function detectScreens(isExpoRouter) {
   const screens = [];
+  const seen = new Set();
   for (const screenRoot of screenRoots) {
     const absolute = join(root, screenRoot);
     if (!existsSync(absolute)) continue;
@@ -116,57 +139,63 @@ function detectScreens(files, isExpoRouter) {
       // Expo Router reserves layout/API files for navigation and server endpoints.
       if (isExpoRouter && isRouterRoot && !isExpoRouterScreen(name)) continue;
       const rel = relative(root, file);
-      let text = "";
-      try {
-        text = readFileSync(file, "utf8");
-      } catch {
-        continue;
-      }
+      if (seen.has(rel)) continue;
+      seen.add(rel);
+      scanCoverage.screens.candidatesDetected += 1;
+      if (screens.length >= scanCoverage.screens.limit) continue;
+      const text = readSource(file);
+      if (text === null) continue;
       const hasTodo = /\bTODO\b|\bFIXME\b/i.test(text);
       const hasPlaceholderComment = /(?:\/\/|\/\*|\*)[^\n]*\bplaceholder\b/i.test(text);
       const hasNotImplementedComment = /(?:\/\/|\/\*|\*)[^\n]*\bnot\s+implemented\b/i.test(text);
       const hasEmptyReturn = /return\s+null\s*;/.test(text);
       const hasTsIgnore = /@ts-ignore/.test(text);
-      // broken = suppressed type errors combined with empty return (actively silenced breakage)
-      const isBroken = hasTsIgnore && hasEmptyReturn;
-      const isPartial = !isBroken &&
-        (hasTodo || hasPlaceholderComment || hasNotImplementedComment || hasEmptyReturn);
-      const status = isBroken ? "broken" : isPartial ? "partial" : "implemented";
-      if (screens.length < 60) {
-        screens.push({ file: rel, status });
-      }
+      const signals = [
+        hasTodo && "todo-or-fixme",
+        hasPlaceholderComment && "placeholder-comment",
+        hasNotImplementedComment && "not-implemented-comment",
+        hasEmptyReturn && "return-null",
+        hasTsIgnore && "ts-ignore",
+      ].filter(Boolean);
+      // Text patterns are evidence for review, not proof of a runtime failure.
+      const isPartial = hasTodo || hasPlaceholderComment || hasNotImplementedComment;
+      const status = isPartial ? "partial"
+        : hasEmptyReturn || hasTsIgnore ? "needs-review" : "implemented";
+      screens.push({ file: rel, status, signals });
     }
   }
+  scanCoverage.screens.reported = screens.length;
+  scanCoverage.screens.truncated = scanCoverage.screens.candidatesDetected > screens.length;
   return screens;
 }
 
 function detectTestFiles(files) {
-  const tests = [];
+  const tests = new Set();
   for (const testRoot of testRoots) {
     const absolute = join(root, testRoot);
     if (!existsSync(absolute)) continue;
     for (const file of walk(absolute, [])) {
-      if (tests.length < 40) tests.push(relative(root, file));
+      tests.add(relative(root, file));
     }
   }
   for (const file of files) {
     const rel = relative(root, file);
-    if ((rel.includes(".test.") || rel.includes(".spec.")) && tests.length < 40) {
-      if (!tests.includes(rel)) tests.push(rel);
+    if (rel.includes(".test.") || rel.includes(".spec.")) {
+      tests.add(rel);
     }
   }
-  return tests;
+  const reported = [...tests].slice(0, scanCoverage.tests.limit);
+  scanCoverage.tests.candidatesDetected = tests.size;
+  scanCoverage.tests.reported = reported.length;
+  scanCoverage.tests.truncated = tests.size > reported.length;
+  return reported;
 }
 
 function detectNavigationTypes(files) {
   const navigationTypes = new Set();
   for (const file of files) {
-    let text = "";
-    try {
-      text = readFileSync(file, "utf8");
-    } catch {
-      continue;
-    }
+    const text = readSource(file);
+    if (text === null) continue;
     for (const [type, pattern] of navTypePatterns) {
       pattern.lastIndex = 0;
       if (pattern.test(text)) navigationTypes.add(type);
@@ -202,7 +231,7 @@ const dependencyMatches = {
 };
 
 const sourceFiles = walk(root, []);
-const screens = detectScreens(sourceFiles, isExpoRouter);
+const screens = detectScreens(isExpoRouter);
 const navigationTypes = detectNavigationTypes(sourceFiles);
 const incompleteMarkers = scanIncompleteMarkers(sourceFiles);
 const testFiles = detectTestFiles(sourceFiles);
@@ -229,7 +258,13 @@ const configFiles = {
 
 const partialScreens = screens.filter((s) => s.status === "partial");
 const brokenScreens = screens.filter((s) => s.status === "broken");
+const reviewScreens = screens.filter((s) => s.status === "needs-review");
 const completionRisks = [];
+if (fileLimitReachedAt.size || unreadableFiles.size || scanCoverage.screens.truncated ||
+    scanCoverage.tests.truncated || scanCoverage.markers.truncatedKinds.length) {
+  completionRisks.push("audit-coverage-limited");
+}
+if (reviewScreens.length) completionRisks.push("screens-need-review");
 if (partialScreens.length > 0) completionRisks.push("partial-screens");
 if (brokenScreens.length > 0) completionRisks.push("broken-screens");
 if (Object.keys(incompleteMarkers).length > 0) completionRisks.push("incomplete-markers-in-source");
@@ -258,9 +293,16 @@ console.log(
       dependencyMatches,
       navigationTypes,
       sourceFilesScanned: sourceFiles.length,
+      verification: "static-only",
+      scanCoverage: {
+        ...scanCoverage,
+        fileLimitReachedAt: [...fileLimitReachedAt],
+        unreadableFiles: [...unreadableFiles],
+      },
       screens,
       partialScreenCount: partialScreens.length,
       brokenScreenCount: brokenScreens.length,
+      reviewScreenCount: reviewScreens.length,
       incompleteMarkers,
       testFiles,
       testCount: testFiles.length,

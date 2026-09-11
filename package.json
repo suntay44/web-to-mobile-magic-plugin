@@ -5,7 +5,7 @@
   "description": "Validation tooling for the WebToMobile AI plugin and skill set.",
   "type": "module",
   "scripts": {
-    "test": "node tests/validate-structure.mjs && node tests/install-lifecycle.mjs",
+    "test": "node tests/validate-structure.mjs && node tests/install-lifecycle.mjs && node --test tests/mobile-audit-regressions.mjs",
     "check": "node tests/check-syntax.mjs && npm test"
   },
   "engines": {

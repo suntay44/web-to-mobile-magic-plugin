@@ -65,12 +65,15 @@ Every web-to-mobile plan must state the recommended path before implementation: 
 
 - **implemented** — no incomplete marker was detected; runtime behavior still
   requires validation.
-- **partial** — has TODO, FIXME, an explicit placeholder/not-implemented
-  comment, or `return null` without `@ts-ignore`. UI input `placeholder` props
-  are not incomplete markers.
-- **broken** — `@ts-ignore` combined with `return null`.
+- **partial** — TODO/FIXME or an explicit placeholder/not-implemented comment;
+  confirm relevance before planning a fix. UI input `placeholder` props are not markers.
+- **needs-review** — null return or suppressed type checking without an explicit
+  unfinished marker; inspect context before classifying it as incomplete.
+- **broken** — confirmed command/runtime failure, never inferred solely from text patterns.
 
-Report all three in Completion Status and Screen Inventory.
+Report static `signals` separately from verification. The scanner retains
+`brokenScreenCount: 0` for compatibility and adds `reviewScreenCount`.
+Surface `scanCoverage` limits and unreadable files; sampled counts are not totals.
 
 ## Approval Gate
 

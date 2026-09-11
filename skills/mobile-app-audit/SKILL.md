@@ -27,33 +27,40 @@ node <skill-dir>/scripts/mobile-app-audit.mjs <target-path>
 ```
 
 Resolve `<skill-dir>` from the directory containing this loaded `SKILL.md`; do
-not resolve it from the user's working directory. The JSON covers screens,
-navigators, incomplete markers, missing config, and test coverage — do not
-re-read those files unless the JSON value is ambiguous.
+not resolve it from the user's working directory. Use the JSON for discovery;
+read targeted files to resolve signals before proposing fixes. `scanCoverage`
+reports capped samples, unreadable files, and walks that reached their file limit.
+Counts describe reported samples, not necessarily the whole app. A reached file
+limit means completeness is unknown, even if no omitted file was confirmed.
 
 ## Completion States
 
-The audit script reports three screen states:
+The static audit reports:
 
 - **implemented** — no incomplete markers were detected; runtime behavior still
   requires validation.
-- **partial** — has TODO, FIXME, an explicit placeholder/not-implemented
-  comment, or `return null` without `@ts-ignore`. A normal React Native
-  `placeholder` prop does not make a screen partial.
-- **broken** — has `@ts-ignore` combined with `return null` (type errors suppressed alongside empty render).
+- **partial** — TODO/FIXME or explicit placeholder/not-implemented comment;
+  confirm that the marker describes unfinished screen behavior.
+- **needs-review** — null return or `@ts-ignore` without an explicit unfinished
+  marker. Inspect context; conditional null rendering can be intentional.
 
-Report all three counts. Broken screens are higher priority than partial screens in the completion plan.
+Each screen includes `signals`; `verification: static-only` is not runtime proof.
+`brokenScreenCount` remains for compatibility and is zero: static patterns cannot
+prove breakage. Report broken behavior only with command/runtime evidence. Prioritize
+confirmed breakage, then unresolved suppression signals and partial work.
 
 ## Expo Router Awareness
 
-For apps using `expo-router`, the `app/` directory uses file-based routing. The audit script excludes `_layout.*` files (navigator definitions) from the screen list. Group directories like `(auth)` or `(tabs)` are transparent routing segments — their children are the actual screens.
+For `expo-router`, `app/` or `src/app/` uses file-based routing. Exclude `_layout.*`
+and files ending in `+api.*`; retain screen routes such as `+not-found.tsx`.
+Group directories like `(auth)` are transparent routing segments.
 
 ## What To Identify
 
 - Framework: Expo SDK version, React Native version, or Swift/SwiftUI.
 - Package manager and scripts: start, build, test, lint, typecheck, eas build.
 - Navigation structure: stacks, tabs, drawers, file-based routing, and screen inventory.
-- Screen completion status: implemented, partial, or broken (see Completion States above).
+- Screen completion status and evidence (see Completion States above).
 - API integration: implemented calls, stubbed or mocked endpoints, missing integrations.
 - Auth flow: implemented, partial, or missing. Session handling and secure storage status.
 - State management: complete, partial, or missing.

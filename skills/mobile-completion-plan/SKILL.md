@@ -24,7 +24,7 @@ suffix only for a distinct run whose filename collides.
 - **Source**: repo, framework, SDK version, audited revision when available, and relevant uncommitted changes.
 - **Audit Findings**: preserve the audit's evidence.
 - **Completion Status**: Done / Partial / Broken / Missing for screens, nav, API, auth, state, permissions, assets, tests, build config; distinguish unverified areas.
-- **Screen Inventory and Status**: file path and implemented / partial / broken per screen; implemented does not imply runtime verification.
+- **Screen Inventory and Status**: file path, static status (implemented / partial / needs-review), and evidence; mark broken only after a confirmed failure. Record limited audit coverage and unresolved signals.
 - **Implementation Checklist**: checkboxes with file paths, observable done conditions, and verification commands (or Test Plan IDs).
 - **Test Plan**: what to run and what to add.
 - **Build and Release Checklist**: app config, env vars, and signing; include `eas.json` only when EAS is targeted.

@@ -22,21 +22,27 @@ node <mobile-app-audit-skill-dir>/scripts/mobile-app-audit.mjs <target-path>
 
 Resolve `<mobile-app-audit-skill-dir>` from the installed sibling
 `../mobile-app-audit` skill directory, not from the user's working directory.
-Use the JSON for: framework, screens (implemented/partial/broken counts),
+Use the JSON for: framework, screens (implemented/partial/needs-review counts),
 incomplete markers, nav, auth, state, storage, test libraries, build config, and
-completion risks.
+completion risks. Report `scanCoverage` limits; static signals do not prove breakage.
 
 **2. Run commands**
 
-Discover commands in this priority order: check `scripts` in `package.json` first, then fall back to the tool directly, then check `devDependencies` for the tool.
+Use the audit's `packageManager` and `scripts`, checking package.json's
+`packageManager` field or repository instructions if detection is unknown or
+conflicting. Run existing scripts with that manager's `run <script>` command.
+Use fallbacks only when a script is absent, never to hide a failed check.
 
-- **Lint**: `npm run lint` → `eslint .` → skip if eslint not in devDeps.
-- **Typecheck**: `npm run typecheck` → `tsc --noEmit` → skip if no tsconfig.
-- **Tests**: `npm test` → `jest` → skip if no test library detected.
-- **Expo compatibility**: `npx expo-doctor` and `npx expo install --check` when
-  Expo is installed.
-- **Build smoke check**: `npm run build` → `npx expo export` → skip if no Expo
-  dependency.
+- **Lint**: lint script; otherwise locally installed `eslint .`.
+- **Typecheck**: typecheck script; otherwise local `tsc --noEmit` with tsconfig.
+- **Tests**: test script; otherwise a configured local runner (for example,
+  Jest or `vitest run`). Do not default every project to Jest.
+- **Expo compatibility**: `expo-doctor` and `expo install --check` for Expo apps.
+- **Build smoke check**: build script; otherwise `expo export` for Expo apps.
+
+Execute local binaries through the package manager's runner. If a tool is
+unavailable, record that; install it only when authorized. Keep a failed script's
+exit code and output even if further diagnostic commands succeed.
 
 Record pass/fail and captured output for each — no ✅ without captured output
 (see `../mobile-migration-plan/references/output-contracts.md`). If a command is
@@ -49,8 +55,8 @@ Create `docs/mobile-qa/YYYY-MM-DD-qa-report.md` with:
 - **Summary**: app name, framework, date.
 - **Build Health**: lint, typecheck, build — ✅ Pass / ⚠️ Warning / ❌ Fail per check.
 - **Test Coverage**: test libraries present, test file count, test run result.
-- **Structure Overview**: screen counts (implemented/partial/broken), nav type, key deps.
-- **Bundle Size**: report `npx expo export` output by platform and compare it
+- **Structure Overview**: sampled screen statuses, review signals, nav type, key deps.
+- **Bundle Size**: report `expo export` output by platform and compare it
   with a recorded baseline or project budget. If no baseline exists, report the
   measurement without inventing universal pass/fail thresholds.
 - **Incomplete Markers**: TODO/FIXME/placeholder counts by file.
